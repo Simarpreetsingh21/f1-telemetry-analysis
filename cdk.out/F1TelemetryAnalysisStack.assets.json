@@ -1,0 +1,34 @@
+{
+  "version": "48.0.0",
+  "files": {
+    "7eaf1b2948019168fc5fbea081dcce1a2690fe5bce789711cb956079ea02cf30": {
+      "displayName": "TelemetryProcessorFn/Code",
+      "source": {
+        "path": "asset.7eaf1b2948019168fc5fbea081dcce1a2690fe5bce789711cb956079ea02cf30",
+        "packaging": "zip"
+      },
+      "destinations": {
+        "current_account-current_region-44114186": {
+          "bucketName": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}",
+          "objectKey": "7eaf1b2948019168fc5fbea081dcce1a2690fe5bce789711cb956079ea02cf30.zip",
+          "assumeRoleArn": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-${AWS::Region}"
+        }
+      }
+    },
+    "8eb2d7d7f5bf86c5a374fa1db4ba48e51f1583002ea9dfc6301a3ebe44b6a53a": {
+      "displayName": "F1TelemetryAnalysisStack Template",
+      "source": {
+        "path": "F1TelemetryAnalysisStack.template.json",
+        "packaging": "file"
+      },
+      "destinations": {
+        "current_account-current_region-459a2b2a": {
+          "bucketName": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}",
+          "objectKey": "8eb2d7d7f5bf86c5a374fa1db4ba48e51f1583002ea9dfc6301a3ebe44b6a53a.json",
+          "assumeRoleArn": "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cdk-hnb659fds-file-publishing-role-${AWS::AccountId}-${AWS::Region}"
+        }
+      }
+    }
+  },
+  "dockerImages": {}
+}

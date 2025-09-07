@@ -1,0 +1,635 @@
+{
+ "Resources": {
+  "TelemetryStream9D62E5EC": {
+   "Type": "AWS::Kinesis::Stream",
+   "Properties": {
+    "RetentionPeriodHours": 24,
+    "ShardCount": 1,
+    "StreamEncryption": {
+     "Fn::If": [
+      "AwsCdkKinesisEncryptedStreamsUnsupportedRegions",
+      {
+       "Ref": "AWS::NoValue"
+      },
+      {
+       "EncryptionType": "KMS",
+       "KeyId": "alias/aws/kinesis"
+      }
+     ]
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/TelemetryStream/Resource"
+   }
+  },
+  "RawDataBucket57F26C03": {
+   "Type": "AWS::S3::Bucket",
+   "Properties": {
+    "BucketEncryption": {
+     "ServerSideEncryptionConfiguration": [
+      {
+       "ServerSideEncryptionByDefault": {
+        "SSEAlgorithm": "AES256"
+       }
+      }
+     ]
+    },
+    "PublicAccessBlockConfiguration": {
+     "BlockPublicAcls": true,
+     "BlockPublicPolicy": true,
+     "IgnorePublicAcls": true,
+     "RestrictPublicBuckets": true
+    }
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/RawDataBucket/Resource"
+   }
+  },
+  "TelemetryTableB87F4322": {
+   "Type": "AWS::DynamoDB::Table",
+   "Properties": {
+    "AttributeDefinitions": [
+     {
+      "AttributeName": "car",
+      "AttributeType": "S"
+     },
+     {
+      "AttributeName": "ts",
+      "AttributeType": "S"
+     }
+    ],
+    "BillingMode": "PAY_PER_REQUEST",
+    "KeySchema": [
+     {
+      "AttributeName": "car",
+      "KeyType": "HASH"
+     },
+     {
+      "AttributeName": "ts",
+      "KeyType": "RANGE"
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/TelemetryTable/Resource"
+   }
+  },
+  "TelemetryProcessorFnServiceRoleACA1262C": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Join": [
+       "",
+       [
+        "arn:",
+        {
+         "Ref": "AWS::Partition"
+        },
+        ":iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+       ]
+      ]
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/TelemetryProcessorFn/ServiceRole/Resource"
+   }
+  },
+  "TelemetryProcessorFnServiceRoleDefaultPolicy7CD5B5DA": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "dynamodb:BatchWriteItem",
+        "dynamodb:DeleteItem",
+        "dynamodb:DescribeTable",
+        "dynamodb:PutItem",
+        "dynamodb:UpdateItem"
+       ],
+       "Effect": "Allow",
+       "Resource": [
+        {
+         "Fn::GetAtt": [
+          "TelemetryTableB87F4322",
+          "Arn"
+         ]
+        },
+        {
+         "Ref": "AWS::NoValue"
+        }
+       ]
+      },
+      {
+       "Action": [
+        "s3:Abort*",
+        "s3:PutObject",
+        "s3:PutObjectLegalHold",
+        "s3:PutObjectRetention",
+        "s3:PutObjectTagging",
+        "s3:PutObjectVersionTagging"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::Join": [
+         "",
+         [
+          {
+           "Fn::GetAtt": [
+            "RawDataBucket57F26C03",
+            "Arn"
+           ]
+          },
+          "/*"
+         ]
+        ]
+       }
+      },
+      {
+       "Action": [
+        "kinesis:DescribeStream",
+        "kinesis:DescribeStreamConsumer",
+        "kinesis:DescribeStreamSummary",
+        "kinesis:GetRecords",
+        "kinesis:GetShardIterator",
+        "kinesis:ListShards",
+        "kinesis:ListStreams",
+        "kinesis:SubscribeToShard"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "TelemetryStream9D62E5EC",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "TelemetryProcessorFnServiceRoleDefaultPolicy7CD5B5DA",
+    "Roles": [
+     {
+      "Ref": "TelemetryProcessorFnServiceRoleACA1262C"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/TelemetryProcessorFn/ServiceRole/DefaultPolicy/Resource"
+   }
+  },
+  "TelemetryProcessorFn48B2081F": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+     },
+     "S3Key": "7eaf1b2948019168fc5fbea081dcce1a2690fe5bce789711cb956079ea02cf30.zip"
+    },
+    "Environment": {
+     "Variables": {
+      "TABLE_NAME": {
+       "Ref": "TelemetryTableB87F4322"
+      },
+      "RAW_BUCKET": {
+       "Ref": "RawDataBucket57F26C03"
+      }
+     }
+    },
+    "Handler": "processor.handler",
+    "MemorySize": 256,
+    "Role": {
+     "Fn::GetAtt": [
+      "TelemetryProcessorFnServiceRoleACA1262C",
+      "Arn"
+     ]
+    },
+    "Runtime": "python3.12",
+    "Timeout": 60
+   },
+   "DependsOn": [
+    "TelemetryProcessorFnServiceRoleDefaultPolicy7CD5B5DA",
+    "TelemetryProcessorFnServiceRoleACA1262C"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/TelemetryProcessorFn/Resource",
+    "aws:asset:path": "asset.7eaf1b2948019168fc5fbea081dcce1a2690fe5bce789711cb956079ea02cf30",
+    "aws:asset:is-bundled": false,
+    "aws:asset:property": "Code"
+   }
+  },
+  "TelemetryProcessorFnLogGroup496B001A": {
+   "Type": "AWS::Logs::LogGroup",
+   "Properties": {
+    "LogGroupName": {
+     "Fn::Join": [
+      "",
+      [
+       "/aws/lambda/",
+       {
+        "Ref": "TelemetryProcessorFn48B2081F"
+       }
+      ]
+     ]
+    },
+    "RetentionInDays": 731
+   },
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/TelemetryProcessorFn/LogGroup/Resource"
+   }
+  },
+  "TelemetryProcessorFnKinesisEventSourceF1TelemetryAnalysisStackTelemetryStreamC8623A7E5CF5B332": {
+   "Type": "AWS::Lambda::EventSourceMapping",
+   "Properties": {
+    "BatchSize": 100,
+    "BisectBatchOnFunctionError": true,
+    "EventSourceArn": {
+     "Fn::GetAtt": [
+      "TelemetryStream9D62E5EC",
+      "Arn"
+     ]
+    },
+    "FunctionName": {
+     "Ref": "TelemetryProcessorFn48B2081F"
+    },
+    "MaximumRetryAttempts": 2,
+    "ParallelizationFactor": 1,
+    "StartingPosition": "TRIM_HORIZON",
+    "TumblingWindowInSeconds": 0
+   },
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/TelemetryProcessorFn/KinesisEventSource:F1TelemetryAnalysisStackTelemetryStreamC8623A7E/Resource"
+   }
+  },
+  "CDKMetadata": {
+   "Type": "AWS::CDK::Metadata",
+   "Properties": {
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/6WUzW7jNhCAn2V5XDBqk/Tkm5I426B17FouilYIjBE5kbmmSIEcJdUKeveClOgkGzQo0BPJ+f04nOFFdnF+nv34CZ79mZDHM62qbCgIxJHDs98PR2XQKx9kDqEpB+aQ0JCyZoNOWckW7DPjzB/AyWvbGYqC8YFfP5rJZ+T+MhuuOnFEKgcGHdkb1Ei4rr6iIM8Wj6A9clZpK46brtJK5EKg93NsNML1bUjJFqy43K/y+/zL8oZx5rCxT6A3VivRs0VgA2UYZ0/ovLIG5Rx84pkY+LRcgcfyYeSyN9BYWWXDDiqN5cBacKRCul+wZ4uBGWhwRqG+DduCjZx56+hji0pprUy9sjKINvmf+81yu98uf/t9Wez+HX+CjTQj19BUErLhtjMiMJUDQ/OknDUNzsXmrMHGur5Q304UqkHbJbWYAML2AEZqdPPJdSZYTk/GBwZSLl8HL6PVZ/bwsTLyJkC+fEJDhe2cwBW0rTJ1OTACV2PiwReL3JnUQRTKbuqN9bH4O9WgJ2ja0x3JKeGvrXlUdfLp2tY6Ki7X5haU7hzeoCdlYGoWcl1oKyBxeFWbSnkUdBWka7N0zrpk+T0CW7Dd9m61/3m9vftrfR9fLOSLvneEzZw0NWoDf0eVMvUfykj7/CLforBO5nWCcEiuz4mwaSm5t+BAa9TqW+S/BUE2vZRNF0wP3DWV/j4PmtAzaSQflSZ0/s1p+XqU0pi+f7CRK2iyYWvjPID3XYPyKrZ665QRqgWdC3Eadz7bBIdcvIQPVzdQo4wtrkKhyuGNrE8NMKYe29lNSpEGoxxmLRGIw53RyuBJd2rPD5Ufx5Vy9Zrpf1DGgoYy8EkchyTB7WzQvGN+L5ayICAMc+bfYP5XccSYCML3uwfvkXyWh4VrW/ts+NXWX5zt2nJget7ep29s8k8W4xhO19bIOBV8iz42y+kD4DFuQVArUwfbdUdtRyPf9HSw5ofL7Pwi++nTV6/U2fzlZNtp/QeDmQHEgAYAAA=="
+   },
+   "Metadata": {
+    "aws:cdk:path": "F1TelemetryAnalysisStack/CDKMetadata/Default"
+   },
+   "Condition": "CDKMetadataAvailable"
+  }
+ },
+ "Conditions": {
+  "AwsCdkKinesisEncryptedStreamsUnsupportedRegions": {
+   "Fn::Or": [
+    {
+     "Fn::Equals": [
+      {
+       "Ref": "AWS::Region"
+      },
+      "cn-north-1"
+     ]
+    },
+    {
+     "Fn::Equals": [
+      {
+       "Ref": "AWS::Region"
+      },
+      "cn-northwest-1"
+     ]
+    }
+   ]
+  },
+  "CDKMetadataAvailable": {
+   "Fn::Or": [
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "af-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-3"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-south-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-3"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-4"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ca-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ca-west-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "cn-north-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "cn-northwest-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-central-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-north-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-south-2"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-3"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "il-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "me-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "me-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "sa-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-east-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-west-1"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Equals": [
+      {
+       "Ref": "AWS::Region"
+      },
+      "us-west-2"
+     ]
+    }
+   ]
+  }
+ },
+ "Outputs": {
+  "KinesisStreamName": {
+   "Value": {
+    "Ref": "TelemetryStream9D62E5EC"
+   }
+  },
+  "RawBucketName": {
+   "Value": {
+    "Ref": "RawDataBucket57F26C03"
+   }
+  },
+  "DynamoTableName": {
+   "Value": {
+    "Ref": "TelemetryTableB87F4322"
+   }
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}
